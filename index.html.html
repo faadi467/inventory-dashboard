@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Built Right — Inventory Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg2: #161b22;
+    --bg3: #1c2128;
+    --bg4: #21262d;
+    --border: #30363d;
+    --border2: #3d444d;
+    --text: #e6edf3;
+    --text2: #8b949e;
+    --text3: #6e7681;
+    --critical: #f85149;
+    --critical-bg: rgba(248,81,73,0.12);
+    --high: #f0883e;
+    --high-bg: rgba(240,136,62,0.12);
+    --medium: #e3b341;
+    --medium-bg: rgba(227,179,65,0.12);
+    --safe: #3fb950;
+    --safe-bg: rgba(63,185,80,0.12);
+    --oos: #a371f7;
+    --oos-bg: rgba(163,113,247,0.12);
+    --nosales: #8b949e;
+    --nosales-bg: rgba(139,148,158,0.12);
+    --accent: #388bfd;
+    --accent-bg: rgba(56,139,253,0.12);
+    --radius: 8px;
+    --radius-lg: 12px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; font-size: 14px; line-height: 1.5; min-height: 100vh; }
+  
+  /* UPLOAD SCREEN */
+  #upload-screen { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 2rem; }
+  .upload-logo { font-size: 13px; font-weight: 600; letter-spacing: 0.08em; color: var(--text3); text-transform: uppercase; margin-bottom: 2rem; }
+  .upload-card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 3rem; max-width: 520px; width: 100%; text-align: center; }
+  .upload-icon { width: 64px; height: 64px; background: var(--accent-bg); border: 1px solid rgba(56,139,253,0.3); border-radius: var(--radius-lg); display: flex; align-items: center; justify-content: center; margin: 0 auto 1.5rem; }
+  .upload-icon svg { width: 28px; height: 28px; stroke: var(--accent); fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .upload-card h1 { font-size: 22px; font-weight: 600; color: var(--text); margin-bottom: 0.5rem; }
+  .upload-card p { color: var(--text2); font-size: 14px; margin-bottom: 2rem; line-height: 1.6; }
+  .upload-zone { border: 1.5px dashed var(--border2); border-radius: var(--radius); padding: 2rem; cursor: pointer; transition: all 0.2s; background: var(--bg3); position: relative; }
+  .upload-zone:hover, .upload-zone.drag-over { border-color: var(--accent); background: var(--accent-bg); }
+  .upload-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .upload-zone-label { color: var(--text2); font-size: 13px; pointer-events: none; }
+  .upload-zone-label span { color: var(--accent); font-weight: 500; }
+  .upload-formats { display: flex; gap: 8px; justify-content: center; margin-top: 1rem; flex-wrap: wrap; }
+  .format-badge { background: var(--bg4); border: 1px solid var(--border); border-radius: 4px; padding: 3px 8px; font-size: 11px; color: var(--text3); font-family: monospace; }
+  .sample-btn { margin-top: 1.5rem; background: none; border: 1px solid var(--border); border-radius: var(--radius); padding: 8px 16px; color: var(--text2); cursor: pointer; font-size: 13px; transition: all 0.2s; width: 100%; }
+  .sample-btn:hover { border-color: var(--border2); color: var(--text); background: var(--bg3); }
+  .col-guide { margin-top: 2rem; text-align: left; }
+  .col-guide h3 { font-size: 12px; color: var(--text3); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 0.75rem; font-weight: 500; }
+  .col-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .col-item { background: var(--bg3); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; font-size: 12px; }
+  .col-item strong { color: var(--text); display: block; font-weight: 500; }
+  .col-item span { color: var(--text3); font-size: 11px; }
+
+  /* DASHBOARD */
+  #dashboard { display: none; }
+  
+  /* TOPBAR */
+  .topbar { background: var(--bg2); border-bottom: 1px solid var(--border); padding: 0 1.5rem; display: flex; align-items: center; justify-content: space-between; height: 56px; position: sticky; top: 0; z-index: 100; }
+  .topbar-left { display: flex; align-items: center; gap: 12px; }
+  .brand { font-size: 15px; font-weight: 600; color: var(--text); }
+  .brand span { color: var(--accent); }
+  .week-badge { background: var(--bg3); border: 1px solid var(--border); border-radius: 20px; padding: 4px 12px; font-size: 12px; color: var(--text2); }
+  .topbar-right { display: flex; align-items: center; gap: 8px; }
+  .btn-reload { background: none; border: 1px solid var(--border); border-radius: var(--radius); padding: 6px 12px; color: var(--text2); cursor: pointer; font-size: 12px; display: flex; align-items: center; gap: 6px; transition: all 0.2s; }
+  .btn-reload:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-reload svg { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  /* MAIN LAYOUT */
+  .main { padding: 1.25rem 1.5rem; max-width: 1600px; margin: 0 auto; }
+  
+  /* SECTION LABELS */
+  .section-label { font-size: 11px; font-weight: 600; letter-spacing: 0.07em; color: var(--text3); text-transform: uppercase; margin-bottom: 0.75rem; display: flex; align-items: center; gap: 8px; }
+  .section-label::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  
+  /* KPI CARDS */
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-bottom: 1.25rem; }
+  .kpi-card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; position: relative; overflow: hidden; cursor: default; transition: border-color 0.2s; }
+  .kpi-card:hover { border-color: var(--border2); }
+  .kpi-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; }
+  .kpi-card.kpi-total::before { background: var(--accent); }
+  .kpi-card.kpi-critical::before { background: var(--critical); }
+  .kpi-card.kpi-high::before { background: var(--high); }
+  .kpi-card.kpi-medium::before { background: var(--medium); }
+  .kpi-card.kpi-safe::before { background: var(--safe); }
+  .kpi-card.kpi-oos::before { background: var(--oos); }
+  .kpi-card.kpi-nosales::before { background: var(--nosales); }
+  .kpi-card.kpi-restock::before { background: var(--critical); }
+  .kpi-label { font-size: 11px; color: var(--text3); margin-bottom: 6px; }
+  .kpi-value { font-size: 28px; font-weight: 700; line-height: 1; }
+  .kpi-card.kpi-total .kpi-value { color: var(--accent); }
+  .kpi-card.kpi-critical .kpi-value { color: var(--critical); }
+  .kpi-card.kpi-high .kpi-value { color: var(--high); }
+  .kpi-card.kpi-medium .kpi-value { color: var(--medium); }
+  .kpi-card.kpi-safe .kpi-value { color: var(--safe); }
+  .kpi-card.kpi-oos .kpi-value { color: var(--oos); }
+  .kpi-card.kpi-nosales .kpi-value { color: var(--nosales); }
+  .kpi-card.kpi-restock .kpi-value { color: var(--critical); }
+  .kpi-sub { font-size: 11px; color: var(--text3); margin-top: 4px; }
+
+  /* CHARTS ROW */
+  .charts-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 1.25rem; }
+  .chart-card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
+  .chart-card h3 { font-size: 12px; font-weight: 600; color: var(--text2); margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  .chart-wrap { position: relative; width: 100%; }
+
+  /* CATEGORY TABLE */
+  .cat-section { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 1.25rem; }
+  .cat-card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
+  .cat-card h3 { font-size: 12px; font-weight: 600; color: var(--text2); margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  .cat-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .cat-table th { color: var(--text3); font-weight: 500; text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border); font-size: 11px; }
+  .cat-table th.num { text-align: right; }
+  .cat-table td { padding: 7px 8px; border-bottom: 1px solid rgba(48,54,61,0.5); color: var(--text); }
+  .cat-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .cat-table tr:last-child td { border-bottom: none; }
+  .cat-table tr:hover td { background: var(--bg3); }
+  .cat-bar-wrap { display: flex; align-items: center; gap: 6px; }
+  .cat-bar-track { flex: 1; height: 4px; background: var(--bg4); border-radius: 2px; overflow: hidden; }
+  .cat-bar-fill { height: 100%; border-radius: 2px; }
+  .mini-pill { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 600; }
+  .pill-critical { background: var(--critical-bg); color: var(--critical); }
+  .pill-high { background: var(--high-bg); color: var(--high); }
+  .pill-medium { background: var(--medium-bg); color: var(--medium); }
+  .pill-safe { background: var(--safe-bg); color: var(--safe); }
+  .pill-oos { background: var(--oos-bg); color: var(--oos); }
+  .pill-nosales { background: var(--nosales-bg); color: var(--nosales); }
+  
+  /* STOCK COVERAGE BARS */
+  .coverage-card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
+  .coverage-card h3 { font-size: 12px; font-weight: 600; color: var(--text2); margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  .coverage-list { display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto; }
+  .coverage-item { display: grid; grid-template-columns: 90px 1fr 60px; align-items: center; gap: 8px; }
+  .coverage-sku { font-size: 11px; font-weight: 600; color: var(--text2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .coverage-bar-track { height: 6px; background: var(--bg4); border-radius: 3px; overflow: hidden; }
+  .coverage-bar-fill { height: 100%; border-radius: 3px; transition: width 0.6s ease; }
+  .coverage-weeks { font-size: 11px; color: var(--text2); text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* MAIN ALERT TABLE */
+  .table-card { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); margin-bottom: 1.5rem; overflow: hidden; }
+  .table-toolbar { padding: 1rem 1.25rem; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); gap: 10px; flex-wrap: wrap; }
+  .table-title { font-size: 14px; font-weight: 600; color: var(--text); }
+  .table-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .filter-select, .search-input { background: var(--bg3); border: 1px solid var(--border); border-radius: 6px; color: var(--text); padding: 6px 10px; font-size: 12px; cursor: pointer; transition: border-color 0.2s; outline: none; }
+  .filter-select:hover, .search-input:hover { border-color: var(--border2); }
+  .filter-select:focus, .search-input:focus { border-color: var(--accent); }
+  .search-input { width: 180px; }
+  .search-input::placeholder { color: var(--text3); }
+  .table-count { font-size: 12px; color: var(--text3); white-space: nowrap; }
+  .data-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .data-table th { background: var(--bg3); color: var(--text3); font-weight: 500; text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); font-size: 11px; white-space: nowrap; cursor: pointer; user-select: none; }
+  .data-table th:hover { color: var(--text); }
+  .data-table th .sort-icon { opacity: 0.4; margin-left: 4px; }
+  .data-table th.sorted .sort-icon { opacity: 1; color: var(--accent); }
+  .data-table td { padding: 9px 12px; border-bottom: 1px solid rgba(48,54,61,0.5); color: var(--text); white-space: nowrap; vertical-align: middle; }
+  .data-table tr:last-child td { border-bottom: none; }
+  .data-table tr:hover td { background: rgba(255,255,255,0.02); }
+  .data-table td.product-cell { max-width: 220px; white-space: normal; line-height: 1.3; }
+  .data-table td.reason-cell { max-width: 240px; white-space: normal; font-size: 11px; color: var(--text2); line-height: 1.3; }
+  .priority-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .priority-badge.Critical { background: var(--critical-bg); color: var(--critical); border: 1px solid rgba(248,81,73,0.2); }
+  .priority-badge.High { background: var(--high-bg); color: var(--high); border: 1px solid rgba(240,136,62,0.2); }
+  .priority-badge.Medium { background: var(--medium-bg); color: var(--medium); border: 1px solid rgba(227,179,65,0.2); }
+  .priority-badge.Safe { background: var(--safe-bg); color: var(--safe); border: 1px solid rgba(63,185,80,0.2); }
+  .priority-badge.Out-of-Stock { background: var(--oos-bg); color: var(--oos); border: 1px solid rgba(163,113,247,0.2); }
+  .priority-badge.No-Recent-Sales { background: var(--nosales-bg); color: var(--nosales); border: 1px solid rgba(139,148,158,0.2); }
+  .restock-yes { color: var(--critical); font-weight: 600; }
+  .restock-no { color: var(--safe); }
+  .restock-nosales { color: var(--text3); }
+  .num-cell { font-variant-numeric: tabular-nums; }
+  .sku-chip { background: var(--bg4); border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; font-size: 11px; font-family: monospace; color: var(--text2); }
+  .table-pagination { padding: 10px 1.25rem; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--border); }
+  .page-btns { display: flex; gap: 4px; }
+  .page-btn { background: var(--bg3); border: 1px solid var(--border); border-radius: 5px; padding: 5px 10px; color: var(--text2); cursor: pointer; font-size: 12px; transition: all 0.15s; }
+  .page-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .page-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .page-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .page-info { font-size: 12px; color: var(--text3); }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text3); }
+
+  /* TOP CRITICAL LIST */
+  .top-critical { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem; }
+  .top-critical h3 { font-size: 12px; font-weight: 600; color: var(--text2); margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em; }
+  .critical-item { display: flex; align-items: flex-start; gap: 10px; padding: 8px 0; border-bottom: 1px solid rgba(48,54,61,0.5); }
+  .critical-item:last-child { border-bottom: none; }
+  .critical-dot { width: 6px; height: 6px; border-radius: 50%; margin-top: 5px; flex-shrink: 0; }
+  .critical-info { flex: 1; min-width: 0; }
+  .critical-sku { font-size: 11px; font-family: monospace; color: var(--text3); }
+  .critical-name { font-size: 12px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .critical-reason { font-size: 11px; color: var(--text3); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .critical-wks { font-size: 12px; font-weight: 600; text-align: right; white-space: nowrap; }
+  .empty-state { text-align: center; padding: 3rem; color: var(--text3); font-size: 13px; }
+  .error-banner { background: var(--critical-bg); border: 1px solid rgba(248,81,73,0.3); border-radius: var(--radius); padding: 1rem; margin: 1rem; color: var(--critical); font-size: 13px; }
+
+  @media (max-width: 900px) {
+    .charts-row { grid-template-columns: 1fr; }
+    .cat-section { grid-template-columns: 1fr; }
+    .kpi-grid { grid-template-columns: repeat(4, 1fr); }
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════ UPLOAD SCREEN ═══════════════════════ -->
+<div id="upload-screen">
+  <div class="upload-logo">Built Right — Inventory Intelligence</div>
+  <div class="upload-card">
+    <div class="upload-icon">
+      <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 12 15 15"/></svg>
+    </div>
+    <h1>Inventory Dashboard</h1>
+    <p>Import your Excel inventory file and get an instant restock alert dashboard with forecasts, priority alerts, and visual analytics.</p>
+    <div class="upload-zone" id="upload-zone">
+      <input type="file" id="file-input" accept=".xlsx,.xls,.csv" />
+      <div class="upload-zone-label">
+        <div style="font-size:13px;margin-bottom:4px;color:var(--text2);">Drop your file here, or <span>browse</span></div>
+        <div style="font-size:11px;color:var(--text3);">Supports Excel or CSV exports</div>
+      </div>
+    </div>
+    <div class="upload-formats">
+      <span class="format-badge">.xlsx</span>
+      <span class="format-badge">.xls</span>
+      <span class="format-badge">.csv</span>
+    </div>
+    <button class="sample-btn" id="load-sample-btn">Load sample data (Built Right inventory)</button>
+    <div class="col-guide">
+      <h3>Expected columns in your file</h3>
+      <div class="col-grid">
+        <div class="col-item"><strong>Store SKU</strong><span>Product identifier</span></div>
+        <div class="col-item"><strong>Warehouse QTY</strong><span>Current stock level</span></div>
+        <div class="col-item"><strong>Week 24 sale</strong><span>Most recent week sales</span></div>
+        <div class="col-item"><strong>May / Apr</strong><span>Monthly sales history</span></div>
+        <div class="col-item"><strong>Coming Container</strong><span>Inbound stock quantity</span></div>
+        <div class="col-item"><strong>Container Arrival Date</strong><span>Expected arrival date</span></div>
+        <div class="col-item"><strong>Product</strong><span>Product name/description</span></div>
+        <div class="col-item"><strong>Category</strong><span>Product category</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════ DASHBOARD ═══════════════════════ -->
+<div id="dashboard">
+  <div class="topbar">
+    <div class="topbar-left">
+      <div class="brand">Built<span>Right</span></div>
+      <div class="week-badge" id="week-badge">Inventory Dashboard</div>
+    </div>
+    <div class="topbar-right">
+      <button class="btn-reload" id="reload-btn">
+        <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.89"/></svg>
+        Load new file
+      </button>
+    </div>
+  </div>
+
+  <div class="main">
+    <!-- KPI ROW -->
+    <div class="section-label">Summary</div>
+    <div class="kpi-grid">
+      <div class="kpi-card kpi-total"><div class="kpi-label">Total SKUs</div><div class="kpi-value" id="kpi-total">0</div><div class="kpi-sub">all products</div></div>
+      <div class="kpi-card kpi-restock"><div class="kpi-label">Needs Restock</div><div class="kpi-value" id="kpi-restock">0</div><div class="kpi-sub">action required</div></div>
+      <div class="kpi-card kpi-critical"><div class="kpi-label">Critical</div><div class="kpi-value" id="kpi-critical">0</div><div class="kpi-sub">&lt; 4 wks cover</div></div>
+      <div class="kpi-card kpi-oos"><div class="kpi-label">Out of Stock</div><div class="kpi-value" id="kpi-oos">0</div><div class="kpi-sub">zero inventory</div></div>
+      <div class="kpi-card kpi-high"><div class="kpi-label">High Risk</div><div class="kpi-value" id="kpi-high">0</div><div class="kpi-sub">4–8 wks cover</div></div>
+      <div class="kpi-card kpi-medium"><div class="kpi-label">Medium</div><div class="kpi-value" id="kpi-medium">0</div><div class="kpi-sub">8–12 wks cover</div></div>
+      <div class="kpi-card kpi-safe"><div class="kpi-label">Safe</div><div class="kpi-value" id="kpi-safe">0</div><div class="kpi-sub">&gt; 12 wks cover</div></div>
+      <div class="kpi-card kpi-nosales"><div class="kpi-label">No Recent Sales</div><div class="kpi-value" id="kpi-nosales">0</div><div class="kpi-sub">review listings</div></div>
+    </div>
+
+    <!-- CHARTS ROW -->
+    <div class="section-label">Analytics</div>
+    <div class="charts-row">
+      <div class="chart-card">
+        <h3>Priority distribution</h3>
+        <div class="chart-wrap" style="height:200px;">
+          <canvas id="chart-priority" role="img" aria-label="Donut chart showing priority distribution of SKUs">Priority distribution chart</canvas>
+        </div>
+      </div>
+      <div class="chart-card">
+        <h3>Category risk breakdown</h3>
+        <div class="chart-wrap" style="height:200px;">
+          <canvas id="chart-category" role="img" aria-label="Bar chart showing risk by product category">Category risk chart</canvas>
+        </div>
+      </div>
+      <div class="chart-card">
+        <h3>Stock coverage distribution</h3>
+        <div class="chart-wrap" style="height:200px;">
+          <canvas id="chart-coverage" role="img" aria-label="Bar chart showing stock coverage weeks distribution">Coverage distribution chart</canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- CATEGORY + TOP CRITICAL -->
+    <div class="cat-section">
+      <div class="cat-card">
+        <h3>Category risk summary</h3>
+        <table class="cat-table" id="cat-table">
+          <thead><tr>
+            <th>Category</th>
+            <th class="num">SKUs</th>
+            <th class="num">Critical</th>
+            <th class="num">High</th>
+            <th class="num">Safe</th>
+            <th>Risk level</th>
+          </tr></thead>
+          <tbody id="cat-tbody"></tbody>
+        </table>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <div class="top-critical">
+          <h3>Top SKUs needing action</h3>
+          <div id="top-critical-list"></div>
+        </div>
+        <div class="coverage-card">
+          <h3>Lowest stock cover (active SKUs)</h3>
+          <div class="coverage-list" id="coverage-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FULL ALERT TABLE -->
+    <div class="section-label">Restock alerts — full list</div>
+    <div class="table-card">
+      <div class="table-toolbar">
+        <div class="table-title">SKU alert table</div>
+        <div class="table-filters">
+          <input class="search-input" id="search-input" type="text" placeholder="Search SKU or product…" />
+          <select class="filter-select" id="filter-priority">
+            <option value="">All priorities</option>
+            <option value="Out of Stock">Out of Stock</option>
+            <option value="Critical">Critical</option>
+            <option value="High">High</option>
+            <option value="Medium">Medium</option>
+            <option value="Safe">Safe</option>
+            <option value="No Recent Sales">No Recent Sales</option>
+          </select>
+          <select class="filter-select" id="filter-category">
+            <option value="">All categories</option>
+          </select>
+          <select class="filter-select" id="filter-restock">
+            <option value="">All</option>
+            <option value="YES">Restock YES</option>
+            <option value="No">No restock</option>
+          </select>
+        </div>
+        <div class="table-count" id="table-count">0 SKUs</div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="data-table" id="main-table">
+          <thead><tr>
+            <th data-col="sku">SKU <span class="sort-icon">↕</span></th>
+            <th data-col="product">Product</th>
+            <th data-col="category">Category <span class="sort-icon">↕</span></th>
+            <th data-col="warehouseQty" style="text-align:right">Warehouse QTY <span class="sort-icon">↕</span></th>
+            <th data-col="avgWeeklySales" style="text-align:right">Avg Wkly Sales <span class="sort-icon">↕</span></th>
+            <th data-col="demand12wk" style="text-align:right">12-Wk Demand <span class="sort-icon">↕</span></th>
+            <th data-col="weeksCoverWith" style="text-align:right">Wks Cover <span class="sort-icon">↕</span></th>
+            <th data-col="containerQty" style="text-align:right">Container QTY <span class="sort-icon">↕</span></th>
+            <th data-col="containerDate">Container Date</th>
+            <th data-col="restockRequired">Restock? <span class="sort-icon">↕</span></th>
+            <th data-col="suggestedReorder" style="text-align:right">Reorder QTY <span class="sort-icon">↕</span></th>
+            <th data-col="priority">Priority <span class="sort-icon">↕</span></th>
+            <th>Alert reason</th>
+          </tr></thead>
+          <tbody id="main-tbody"></tbody>
+        </table>
+      </div>
+      <div class="table-pagination">
+        <div class="page-info" id="page-info">Page 1 of 1</div>
+        <div class="page-btns" id="page-btns"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const PRIORITY_ORDER = {'Out of Stock':0,'Critical':1,'High':2,'Medium':3,'Safe':4,'No Recent Sales':5};
+const PAGE_SIZE = 25;
+let allData = [], filteredData = [], sortCol = 'priority', sortDir = 1, currentPage = 1;
+let chartPriority, chartCategory, chartCoverage;
+
+// ── Column name normaliser ──────────────────────────────────────────────────
+function norm(s){ return String(s||'').toLowerCase().replace(/[\s_\-\.]+/g,''); }
+
+function findCol(headers, patterns){
+  for(const p of patterns){
+    const idx = headers.findIndex(h=>norm(h).includes(norm(p)));
+    if(idx>=0) return idx;
+  }
+  return -1;
+}
+
+// ── Excel / CSV parser ──────────────────────────────────────────────────────
+function parseFile(file){
+  const reader = new FileReader();
+  reader.onload = e=>{
+    try {
+      const wb = XLSX.read(e.target.result, {type:'array', cellDates:true});
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const raw = XLSX.utils.sheet_to_json(ws, {header:1, raw:false, dateNF:'DD-MMM-YYYY'});
+      processRaw(raw, file.name);
+    } catch(err){ showError('Could not read file: '+err.message); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function processRaw(rows, filename){
+  // Find header row (first row with SKU-like content)
+  let headerRow = 0;
+  for(let i=0;i<Math.min(5,rows.length);i++){
+    const r = rows[i].map(c=>norm(String(c||'')));
+    if(r.some(c=>c.includes('sku')||c.includes('store')||c.includes('product'))){headerRow=i;break;}
+  }
+  const headers = rows[headerRow].map(c=>String(c||''));
+  const dataRows = rows.slice(headerRow+1).filter(r=>r.some(c=>c!=null&&c!==''));
+
+  const ci = {
+    sku:    findCol(headers,['store sku','sku','product id','item']),
+    wh:     findCol(headers,['warehouse qty','warehouse','qty','stock','quantity']),
+    w24:    findCol(headers,['week 24','wk24','w24','week24','recent week','week sale']),
+    may:    findCol(headers,['may']),
+    apr:    findCol(headers,['apr','april']),
+    cont:   findCol(headers,['coming container','container qty','inbound','incoming']),
+    date:   findCol(headers,['container arrival','arrival date','eta','date']),
+    est12:  findCol(headers,['12 week','12wk','estimation']),
+    prod:   findCol(headers,['product','description','name','item name']),
+    cat:    findCol(headers,['category','cat','type','group']),
+  };
+
+  const seen = new Set();
+  const data = [];
+  for(const row of dataRows){
+    const sku = String(row[ci.sku]||'').trim();
+    if(!sku || seen.has(sku+String(row[ci.prod]||''))) continue;
+    seen.add(sku+String(row[ci.prod]||''));
+
+    const wh    = num(row[ci.wh]);
+    const w24   = num(row[ci.w24]);
+    const may   = num(row[ci.may]);
+    const apr   = num(row[ci.apr]);
+    const cont  = ci.cont>=0 ? num(row[ci.cont]) : 0;
+    const cat   = ci.cat>=0  ? String(row[ci.cat]||'').trim() : 'Uncategorised';
+    const prod  = ci.prod>=0 ? String(row[ci.prod]||'').trim() : '';
+
+    // Fix known category error
+    let finalCat = cat;
+    if(sku==='PWCSD01') finalCat='Toilet Seats';
+
+    // Container date
+    let contDateRaw = ci.date>=0 ? row[ci.date] : '';
+    let contDate = null, contDateStr = '';
+    if(contDateRaw){
+      const d = new Date(contDateRaw);
+      if(!isNaN(d.getTime())){contDate=d; contDateStr=d.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});}
+      else { contDateStr = String(contDateRaw); }
+    }
+
+    // Avg weekly sales: blend of week24, may/4.33, apr/4.33
+    let avgW = 0;
+    const vals = [];
+    if(w24>0||may>0||apr>0){
+      if(w24>=0) vals.push(w24);
+      if(may>0)  vals.push(may/4.33);
+      if(apr>0)  vals.push(apr/4.33);
+      avgW = vals.length ? vals.reduce((a,b)=>a+b,0)/vals.length : 0;
+    }
+    const demand12 = Math.round(avgW*12);
+
+    // Weeks to container
+    const today = new Date();
+    let weeksToContainer = null, containerCounts = false, effectiveInbound = 0;
+    if(contDate){
+      weeksToContainer = (contDate-today)/(7*24*3600*1000);
+      containerCounts = weeksToContainer>=0 && weeksToContainer<=12;
+      effectiveInbound = containerCounts ? cont : 0;
+    }
+
+    const stockNoContainer = wh - demand12;
+    const stockWithContainer = wh + effectiveInbound - demand12;
+    const weeksCoverNo = avgW>0 ? wh/avgW : 999;
+    const weeksCoverWith = avgW>0 ? (wh+effectiveInbound)/avgW : 999;
+
+    // Stockout before container
+    let stockoutBeforeContainer = false;
+    if(contDate && avgW>0 && weeksToContainer!=null){
+      stockoutBeforeContainer = weeksCoverNo < weeksToContainer;
+    }
+
+    // Priority
+    let priority;
+    const allZero = wh===0&&w24===0&&may===0&&apr===0;
+    if(allZero){ priority='Out of Stock'; }
+    else if(avgW===0&&may===0&&apr===0){ priority='No Recent Sales'; }
+    else if(weeksCoverWith<4||stockoutBeforeContainer){ priority='Critical'; }
+    else if(weeksCoverWith<8){ priority='High'; }
+    else if(weeksCoverWith<12){ priority='Medium'; }
+    else { priority='Safe'; }
+
+    // Restock required
+    let restockRequired;
+    if(allZero){ restockRequired='YES'; }
+    else if(avgW===0){ restockRequired='No Sales'; }
+    else if(stockWithContainer<0||stockNoContainer<0){ restockRequired='YES'; }
+    else { restockRequired='No'; }
+
+    // Suggested reorder
+    let suggestedReorder=0;
+    if(priority==='Out of Stock'){ suggestedReorder=Math.max(demand12,Math.round(avgW*12)); }
+    else if(restockRequired==='YES'){ suggestedReorder=Math.max(0,demand12-wh-effectiveInbound); }
+
+    // Alert reason
+    let alertReason;
+    if(priority==='Out of Stock') alertReason='Out of stock: zero warehouse & zero sales — likely sold out';
+    else if(priority==='No Recent Sales') alertReason='No sales in Week 24, May or April — review listing';
+    else if(priority==='Critical' && stockoutBeforeContainer) alertReason='Stockout expected before container arrives!';
+    else if(priority==='Critical') alertReason=`Critical: only ${weeksCoverWith.toFixed(1)} wks cover with container`;
+    else if(priority==='High') alertReason=`High: ${weeksCoverWith.toFixed(1)} wks cover — reorder soon`;
+    else if(priority==='Medium') alertReason=`Medium: ${weeksCoverWith.toFixed(1)} wks cover — plan restock`;
+    else alertReason=`Safe: ${weeksCoverWith.toFixed(1)} wks cover`;
+
+    data.push({
+      sku, product:prod, category:finalCat,
+      warehouseQty:wh, week24Sales:w24, maySales:may, aprSales:apr,
+      avgWeeklySales:Math.round(avgW*100)/100,
+      demand12wk:demand12,
+      containerQty:cont, containerDate:contDateStr,
+      weeksToContainer, containerCounts, effectiveInbound,
+      weeksCoverNo:Math.round(weeksCoverNo*10)/10,
+      weeksCoverWith:Math.round(weeksCoverWith*10)/10,
+      stockoutBeforeContainer,
+      restockRequired, suggestedReorder,
+      priority, alertReason,
+      _priorityOrder: PRIORITY_ORDER[priority]??9
+    });
+  }
+
+  if(!data.length){ showError('No data rows found. Check your file has the expected columns.'); return; }
+  allData = data;
+  renderDashboard(filename);
+}
+
+function num(v){ const n=parseFloat(String(v||'').replace(/,/g,'')); return isNaN(n)?0:n; }
+
+// ── Main render ─────────────────────────────────────────────────────────────
+function renderDashboard(filename){
+  document.getElementById('upload-screen').style.display='none';
+  document.getElementById('dashboard').style.display='block';
+  document.getElementById('week-badge').textContent = filename || 'Inventory Dashboard';
+
+  updateKPIs();
+  populateCategoryFilter();
+  renderCharts();
+  renderCategoryTable();
+  renderTopCritical();
+  renderCoverageList();
+  applyFilters();
+}
+
+function updateKPIs(){
+  const counts = {};
+  for(const p of Object.keys(PRIORITY_ORDER)) counts[p]=0;
+  let restock=0;
+  for(const d of allData){
+    counts[d.priority]=(counts[d.priority]||0)+1;
+    if(d.restockRequired==='YES') restock++;
+  }
+  document.getElementById('kpi-total').textContent=allData.length;
+  document.getElementById('kpi-restock').textContent=restock;
+  document.getElementById('kpi-critical').textContent=counts['Critical']||0;
+  document.getElementById('kpi-oos').textContent=counts['Out of Stock']||0;
+  document.getElementById('kpi-high').textContent=counts['High']||0;
+  document.getElementById('kpi-medium').textContent=counts['Medium']||0;
+  document.getElementById('kpi-safe').textContent=counts['Safe']||0;
+  document.getElementById('kpi-nosales').textContent=counts['No Recent Sales']||0;
+}
+
+function renderCharts(){
+  // Donut – Priority distribution
+  const pCounts = {};
+  for(const d of allData) pCounts[d.priority]=(pCounts[d.priority]||0)+1;
+  const pLabels=['Out of Stock','Critical','High','Medium','Safe','No Recent Sales'];
+  const pColors=['#a371f7','#f85149','#f0883e','#e3b341','#3fb950','#8b949e'];
+  const pData=pLabels.map(l=>pCounts[l]||0);
+
+  if(chartPriority) chartPriority.destroy();
+  chartPriority = new Chart(document.getElementById('chart-priority'),{
+    type:'doughnut',
+    data:{ labels:pLabels, datasets:[{data:pData, backgroundColor:pColors, borderColor:'#161b22', borderWidth:2, hoverOffset:4}] },
+    options:{ responsive:true, maintainAspectRatio:false, cutout:'65%',
+      plugins:{ legend:{display:false},
+        tooltip:{ callbacks:{ label:ctx=>`${ctx.label}: ${ctx.parsed} SKUs` } }
+      }
+    }
+  });
+
+  // Category bar chart
+  const cats=[...new Set(allData.map(d=>d.category))].sort();
+  const catCritical=cats.map(c=>allData.filter(d=>d.category===c&&(d.priority==='Critical'||d.priority==='Out of Stock')).length);
+  const catHigh=cats.map(c=>allData.filter(d=>d.category===c&&d.priority==='High').length);
+  const catSafe=cats.map(c=>allData.filter(d=>d.category===c&&d.priority==='Safe').length);
+  const shortCats=cats.map(c=>c.length>12?c.slice(0,12)+'…':c);
+
+  if(chartCategory) chartCategory.destroy();
+  chartCategory = new Chart(document.getElementById('chart-category'),{
+    type:'bar',
+    data:{ labels:shortCats, datasets:[
+      {label:'Critical/OOS',data:catCritical,backgroundColor:'rgba(248,81,73,0.8)',borderRadius:3},
+      {label:'High',data:catHigh,backgroundColor:'rgba(240,136,62,0.8)',borderRadius:3},
+      {label:'Safe',data:catSafe,backgroundColor:'rgba(63,185,80,0.5)',borderRadius:3},
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false, scales:{
+        x:{stacked:true,ticks:{color:'#8b949e',font:{size:10}},grid:{color:'rgba(48,54,61,0.4)'}},
+        y:{stacked:true,ticks:{color:'#8b949e',stepSize:1},grid:{color:'rgba(48,54,61,0.4)'}}
+      },
+      plugins:{legend:{display:false},tooltip:{callbacks:{title:ctx=>cats[ctx[0].dataIndex]||''}}}
+    }
+  });
+
+  // Coverage distribution histogram
+  const active=allData.filter(d=>d.avgWeeklySales>0&&d.priority!=='No Recent Sales'&&d.priority!=='Out of Stock');
+  const bins=['0–4','4–8','8–12','12–24','24+'];
+  const binCounts=[0,0,0,0,0];
+  for(const d of active){
+    const w=d.weeksCoverWith;
+    if(w<4) binCounts[0]++;
+    else if(w<8) binCounts[1]++;
+    else if(w<12) binCounts[2]++;
+    else if(w<24) binCounts[3]++;
+    else binCounts[4]++;
+  }
+  const binColors=['#f85149','#f0883e','#e3b341','#3fb950','#238636'];
+
+  if(chartCoverage) chartCoverage.destroy();
+  chartCoverage = new Chart(document.getElementById('chart-coverage'),{
+    type:'bar',
+    data:{ labels:bins.map(b=>`${b} wks`),
+      datasets:[{data:binCounts, backgroundColor:binColors, borderRadius:4}] },
+    options:{ responsive:true, maintainAspectRatio:false,
+      scales:{ x:{ticks:{color:'#8b949e',font:{size:10}},grid:{color:'rgba(48,54,61,0.4)'}},
+               y:{ticks:{color:'#8b949e',stepSize:1},grid:{color:'rgba(48,54,61,0.4)'}} },
+      plugins:{ legend:{display:false} }
+    }
+  });
+}
+
+function renderCategoryTable(){
+  const cats=[...new Set(allData.map(d=>d.category))].sort();
+  const tbody=document.getElementById('cat-tbody');
+  tbody.innerHTML='';
+  for(const cat of cats){
+    const rows=allData.filter(d=>d.category===cat);
+    const crit=rows.filter(d=>d.priority==='Critical'||d.priority==='Out of Stock').length;
+    const high=rows.filter(d=>d.priority==='High').length;
+    const safe=rows.filter(d=>d.priority==='Safe').length;
+    const pct=Math.round(((crit+high)/rows.length)*100)||0;
+    const barColor=crit>0?'#f85149':high>0?'#f0883e':'#3fb950';
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td style="font-weight:500;max-width:120px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${cat}">${cat}</td>
+      <td class="num">${rows.length}</td>
+      <td class="num" style="color:${crit>0?'#f85149':'var(--text3)'};">${crit}</td>
+      <td class="num" style="color:${high>0?'#f0883e':'var(--text3)'};">${high}</td>
+      <td class="num" style="color:${safe>0?'#3fb950':'var(--text3)'};">${safe}</td>
+      <td style="min-width:80px;"><div class="cat-bar-wrap">
+        <div class="cat-bar-track"><div class="cat-bar-fill" style="width:${pct}%;background:${barColor};"></div></div>
+        <span style="font-size:10px;color:var(--text3);min-width:28px;">${pct}%</span>
+      </div></td>`;
+    tbody.appendChild(tr);
+  }
+}
+
+function renderTopCritical(){
+  const list=document.getElementById('top-critical-list');
+  const critical=allData.filter(d=>d.priority==='Critical'||d.priority==='Out of Stock'||d.priority==='High')
+    .sort((a,b)=>a._priorityOrder-b._priorityOrder||a.weeksCoverWith-b.weeksCoverWith).slice(0,8);
+  if(!critical.length){ list.innerHTML='<div class="empty-state">No critical or high-risk SKUs</div>'; return; }
+  list.innerHTML='';
+  for(const d of critical){
+    const color=d.priority==='Out of Stock'?'var(--oos)':d.priority==='Critical'?'var(--critical)':'var(--high)';
+    const item=document.createElement('div');
+    item.className='critical-item';
+    const wStr = d.weeksCoverWith>=999?'∞':d.weeksCoverWith+'w';
+    item.innerHTML=`
+      <div class="critical-dot" style="background:${color};"></div>
+      <div class="critical-info">
+        <div class="critical-sku">${d.sku}</div>
+        <div class="critical-name" title="${d.product}">${d.product||'—'}</div>
+        <div class="critical-reason">${d.alertReason}</div>
+      </div>
+      <div class="critical-wks" style="color:${color};">${wStr}</div>`;
+    list.appendChild(item);
+  }
+}
+
+function renderCoverageList(){
+  const list=document.getElementById('coverage-list');
+  const active=allData.filter(d=>d.avgWeeklySales>0&&d.priority!=='No Recent Sales'&&d.priority!=='Out of Stock')
+    .sort((a,b)=>a.weeksCoverWith-b.weeksCoverWith).slice(0,12);
+  if(!active.length){ list.innerHTML='<div style="color:var(--text3);font-size:12px;text-align:center;padding:1rem;">No active SKUs found</div>'; return; }
+  const maxW=Math.min(active[active.length-1]?.weeksCoverWith||24,24);
+  list.innerHTML='';
+  for(const d of active){
+    const pct=Math.min(100,Math.round((d.weeksCoverWith/Math.max(maxW,1))*100));
+    const color=d.weeksCoverWith<4?'#f85149':d.weeksCoverWith<8?'#f0883e':d.weeksCoverWith<12?'#e3b341':'#3fb950';
+    const item=document.createElement('div');
+    item.className='coverage-item';
+    const wStr=d.weeksCoverWith>=999?'∞':d.weeksCoverWith+'w';
+    item.innerHTML=`
+      <div class="coverage-sku" title="${d.sku}">${d.sku}</div>
+      <div class="coverage-bar-track"><div class="coverage-bar-fill" style="width:${pct}%;background:${color};"></div></div>
+      <div class="coverage-weeks" style="color:${color};">${wStr}</div>`;
+    list.appendChild(item);
+  }
+}
+
+function populateCategoryFilter(){
+  const sel=document.getElementById('filter-category');
+  sel.innerHTML='<option value="">All categories</option>';
+  const cats=[...new Set(allData.map(d=>d.category))].sort();
+  for(const c of cats){ const o=document.createElement('option'); o.value=c; o.textContent=c; sel.appendChild(o); }
+}
+
+// ── Filtering + sorting + pagination ────────────────────────────────────────
+function applyFilters(){
+  const search=document.getElementById('search-input').value.toLowerCase();
+  const priority=document.getElementById('filter-priority').value;
+  const category=document.getElementById('filter-category').value;
+  const restock=document.getElementById('filter-restock').value;
+
+  filteredData=allData.filter(d=>{
+    if(search && !d.sku.toLowerCase().includes(search) && !d.product.toLowerCase().includes(search)) return false;
+    if(priority && d.priority!==priority) return false;
+    if(category && d.category!==category) return false;
+    if(restock && d.restockRequired!==restock) return false;
+    return true;
+  });
+
+  filteredData.sort((a,b)=>{
+    let va=a[sortCol], vb=b[sortCol];
+    if(sortCol==='priority'){ va=a._priorityOrder; vb=b._priorityOrder; }
+    if(typeof va==='string') return sortDir*va.localeCompare(vb);
+    return sortDir*(va-vb);
+  });
+
+  currentPage=1;
+  renderTable();
+}
+
+function renderTable(){
+  const tbody=document.getElementById('main-tbody');
+  tbody.innerHTML='';
+  const start=(currentPage-1)*PAGE_SIZE, end=start+PAGE_SIZE;
+  const pageData=filteredData.slice(start,end);
+  document.getElementById('table-count').textContent=`${filteredData.length} SKUs`;
+
+  for(const d of pageData){
+    const priorityKey=d.priority.replace(/\s+/g,'-');
+    const wStr=d.weeksCoverWith>=999?'∞':d.weeksCoverWith.toFixed(1);
+    const restockClass=d.restockRequired==='YES'?'restock-yes':d.restockRequired==='No'?'restock-no':'restock-nosales';
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td><span class="sku-chip">${escHtml(d.sku)}</span></td>
+      <td class="product-cell">${escHtml(d.product||'—')}</td>
+      <td style="color:var(--text2);">${escHtml(d.category)}</td>
+      <td class="num-cell" style="text-align:right;">${d.warehouseQty.toLocaleString()}</td>
+      <td class="num-cell" style="text-align:right;">${d.avgWeeklySales.toFixed(1)}</td>
+      <td class="num-cell" style="text-align:right;">${d.demand12wk.toLocaleString()}</td>
+      <td class="num-cell" style="text-align:right;color:${wStr==='∞'?'var(--safe)':parseFloat(wStr)<4?'var(--critical)':parseFloat(wStr)<8?'var(--high)':parseFloat(wStr)<12?'var(--medium)':'var(--safe)'};">${wStr}</td>
+      <td class="num-cell" style="text-align:right;">${d.containerQty>0?d.containerQty.toLocaleString():'—'}</td>
+      <td style="color:var(--text2);font-size:11px;">${d.containerDate||'—'}</td>
+      <td><span class="${restockClass}">${d.restockRequired}</span></td>
+      <td class="num-cell" style="text-align:right;color:${d.suggestedReorder>0?'var(--critical)':'var(--text3)'};">${d.suggestedReorder>0?d.suggestedReorder.toLocaleString():'—'}</td>
+      <td><span class="priority-badge ${priorityKey}">${d.priority}</span></td>
+      <td class="reason-cell">${escHtml(d.alertReason)}</td>`;
+    tbody.appendChild(tr);
+  }
+
+  // Pagination
+  const totalPages=Math.ceil(filteredData.length/PAGE_SIZE)||1;
+  document.getElementById('page-info').textContent=`Page ${currentPage} of ${totalPages}`;
+  const pBtns=document.getElementById('page-btns');
+  pBtns.innerHTML='';
+  const makeBtn=(label,page,disabled,active)=>{
+    const b=document.createElement('button');
+    b.className='page-btn'+(active?' active':'');
+    b.textContent=label; b.disabled=disabled;
+    b.onclick=()=>{ if(!disabled){currentPage=page;renderTable();} };
+    return b;
+  };
+  pBtns.appendChild(makeBtn('←',currentPage-1,currentPage===1,false));
+  const pStart=Math.max(1,currentPage-2), end2=Math.min(totalPages,pStart+4);
+  for(let p=pStart;p<=end2;p++) pBtns.appendChild(makeBtn(p,p,false,p===currentPage));
+  pBtns.appendChild(makeBtn('→',currentPage+1,currentPage===totalPages,false));
+}
+
+function escHtml(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+// ── Sort headers ────────────────────────────────────────────────────────────
+document.querySelectorAll('.data-table th[data-col]').forEach(th=>{
+  th.addEventListener('click',()=>{
+    const col=th.dataset.col;
+    if(sortCol===col) sortDir*=-1; else { sortCol=col; sortDir=1; }
+    document.querySelectorAll('.data-table th').forEach(h=>h.classList.remove('sorted'));
+    th.classList.add('sorted');
+    const icon=th.querySelector('.sort-icon');
+    if(icon) icon.textContent=sortDir===1?'↑':'↓';
+    applyFilters();
+  });
+});
+
+// ── Filter listeners ────────────────────────────────────────────────────────
+['search-input','filter-priority','filter-category','filter-restock'].forEach(id=>{
+  document.getElementById(id).addEventListener('input',()=>applyFilters());
+});
+
+// ── File upload ─────────────────────────────────────────────────────────────
+const zone=document.getElementById('upload-zone');
+const fileInput=document.getElementById('file-input');
+
+fileInput.addEventListener('change',e=>{ if(e.target.files[0]) parseFile(e.target.files[0]); });
+zone.addEventListener('dragover',e=>{ e.preventDefault(); zone.classList.add('drag-over'); });
+zone.addEventListener('dragleave',()=>zone.classList.remove('drag-over'));
+zone.addEventListener('drop',e=>{ e.preventDefault(); zone.classList.remove('drag-over'); const f=e.dataTransfer.files[0]; if(f) parseFile(f); });
+
+document.getElementById('reload-btn').addEventListener('click',()=>{
+  document.getElementById('dashboard').style.display='none';
+  document.getElementById('upload-screen').style.display='flex';
+  fileInput.value='';
+});
+
+function showError(msg){
+  document.getElementById('upload-screen').style.display='none';
+  document.getElementById('dashboard').style.display='block';
+  document.querySelector('.main').innerHTML=`<div class="error-banner">⚠ ${msg}</div>`;
+}
+
+// ── Sample data ─────────────────────────────────────────────────────────────
+document.getElementById('load-sample-btn').addEventListener('click',()=>{
+  const sample=[
+    ['Store SKU','Warehouse QTY','Week 24 sale','Coming Container','12 Weeks Estimation','May','Apr','Product','Category'],
+    ['PWAP01',1595,92,'','',52,424,'Prem Whispa Acoustic Panel Natural Oak 600x2400','Acoustic Panels'],
+    ['PWAP02',901,68,'','',132,227,'Prem Whispa Acoustic Panel Smoked Oak 600x2400','Acoustic Panels'],
+    ['PWAP03',806,19,'','',122,80,'Prem Whispa Acoustic Panel Harvest Walnut 600x2400','Acoustic Panels'],
+    ['PWAP04',876,45,'','',155,281,'Prem Whispa Acoustic Panel Silver Oak 600x2400','Acoustic Panels'],
+    ['PWAP05',2047,38,'','',203,195,'Prem Whispa Acoustic Panel Grey Oak 600x2400','Acoustic Panels'],
+    ['PWAP06',930,23,'','',96,128,'Prem Whispa Acoustic Panel Midnight Dark 600x2400','Acoustic Panels'],
+    ['SP01',4513,13,'','',0,0,'Splash Panels White Gloss SP01','Splash Panels'],
+    ['SP03',917,9,'','',24,11,'Splash Panels White Sparkle SP03','Splash Panels'],
+    ['SP05',5054,13,'','',0,0,'Splash Panels Light Grey Marble SP05','Splash Panels'],
+    ['SP07',246,10,'','',0,0,'Splash Panels Pergammon Marble SP07','Splash Panels'],
+    ['SP11',1425,24,'','',22,25,'Splash Panels Matt Concrete SP11','Splash Panels'],
+    ['SP15',0,1,'','',0,0,'Splash Panels Sand Marble SP15','Splash Panels'],
+    ['SP18',704,21,'','',39,12,'Splash Panels Gloss Concrete SP18','Splash Panels'],
+    ['SP20',54,12,'','',12,14,'Splash Panels Black Marble SP20','Splash Panels'],
+    ['SP25',4655,24,'','',0,1,'Splash Panels White Marble SP25','Splash Panels'],
+    ['SP27',111,4,'','',23,4,'Splash Panels Grey Marble SP27','Splash Panels'],
+    ['SP28',282,0,'','',0,0,'Splash Panels Graphite Marble SP28','Splash Panels'],
+    ['SP42',624,43,'','',85,49,'Splash Panels Gloss Carrara Gold Marble SP42','Splash Panels'],
+    ['SP52',550,0,'','',0,0,'Splash Panels Obsidian Grey and Gold SP52','Splash Panels'],
+    ['SP57',115,19,'','',0,0,'Splash Panels Ocean Jade Gold SP57','Splash Panels'],
+    ['PSS1042',36,0,'','',0,0,'Shower Set Nimbus','Shower'],
+    ['PSSOcean',74,0,'','',2,0,'Shower Set Ocean Chrome','Shower'],
+    ['PSSOceanB',57,0,'','',0,0,'Shower Set Ocean Matte Black','Shower'],
+    ['PSS1041',123,0,'','',0,0,'Shower Set Zenith','Shower'],
+    ['PSSFlowline',0,0,'','',0,0,'Handheld Shower Round','Shower'],
+    ['PSSTessaline',135,0,'','',2,0,'Handheld Shower Square','Shower'],
+    ['PBM12101',784,0,'','',7,9,'Prem Basin Mixer Swift with Clicker Waste','Basin Mixers'],
+    ['PBM32901',334,0,'','',0,2,'Prem Basin Mixer Glide with Clicker Waste','Basin Mixers'],
+    ['Seal A',3847,0,'','',30,10,'Prem Bath Screen Seal A 6mm Glass 16mm Gap','Bath Seal'],
+    ['Seal B',2841,0,'','',26,14,'Prem Bath Screen Seal B 6mm Glass 22mm Gap','Bath Seal'],
+    ['PTSH12',461,0,'','',1,0,'Prem Shower Hose Ark 1.2m','Shower Hose'],
+    ['PTSH15',1478,0,'','',0,0,'Prem Shower Hose Ark 1.5m','Shower Hose'],
+    ['PWCSD01',423,0,'','',3,0,'Toilet Seat D-Shape SD01','Toilet Seats'],
+    ['PWCSD02',469,0,'','',0,1,'Toilet Seat D-Shape SD02','Toilet Seats'],
+    ['PSPCFG',1,0,'','',10,7,'Prem SPC Floor Finish Grey 6.5mm','Flooring'],
+    ['PSPCC02',0,0,'','',0,0,'Prem SPC Floor Country Oak 6.5mm','Flooring'],
+    ['PSPCWO',0,0,'','',0,0,'Prem SPC Floor White Oak 6.5mm','Flooring'],
+    ['PSPCAN',209,0,'','',2,0,'Prem SPC Floor Anthracite 6.5mm','Flooring'],
+    ['PCVM01',394,0,'','',1,0,'Bathroom light mirror Clear View Frame','LED Mirror'],
+    ['PCVM02',44,0,'','',0,0,'Bathroom light mirror Clear View Edge','LED Mirror'],
+  ];
+  processRaw(sample,'Sample — Built Right Inventory');
+});
+</script>
+</body>
+</html>
